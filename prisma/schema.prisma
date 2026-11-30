@@ -1,0 +1,124 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum DiscountType {
+  PERCENT
+  FIXED
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  name      String
+  slug      String    @unique
+  products  Product[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Product {
+  id          String      @id @default(cuid())
+  name        String
+  slug        String      @unique
+  price       Int         // Stored in kobo (e.g. ₦25,000 = 2500000)
+  images      String[]
+  description String
+  variants    Json?       // Optional array of { name: string; options: string[] }
+  stock       Int         @default(0)
+  active      Boolean     @default(true)
+  categoryId  String
+  category    Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  orderItems  OrderItem[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([categoryId])
+  @@index([active])
+}
+
+model DeliveryZone {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  fee       Int      // Stored in kobo
+  eta       String
+  active    Boolean  @default(true)
+  orders    Order[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Discount {
+  id        String       @id @default(cuid())
+  code      String       @unique
+  type      DiscountType
+  value     Int          // Percentage (1-100) or fixed amount in kobo
+  expiresAt DateTime?
+  maxUses   Int?
+  usedCount Int          @default(0)
+  active    Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+}
+
+model Order {
+  id             String        @id @default(cuid())
+  orderNumber    String        @unique
+  customerName   String
+  customerPhone  String
+  customerEmail  String
+  address        String
+  zoneId         String?
+  zone           DeliveryZone? @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  zoneName       String
+  subtotal       Int           // Kobo
+  deliveryFee    Int           // Kobo
+  discountCode   String?
+  discountAmount Int           @default(0) // Kobo
+  total          Int           // Kobo
+  status         OrderStatus   @default(PENDING)
+  paymentMethod  String        @default("paystack") // "paystack" | "whatsapp"
+  paystackRef    String?       @unique
+  paidAt         DateTime?
+  items          OrderItem[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id              String   @id @default(cuid())
+  orderId         String
+  order           Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId       String
+  product         Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productName     String
+  selectedVariant String?
+  qty             Int
+  priceAtPurchase Int      // Kobo
+
+  @@index([orderId])
+}
+
+model AdminUser {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
